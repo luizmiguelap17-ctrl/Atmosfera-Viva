@@ -2,17 +2,17 @@
   "format_version": 2,
   "header": {
     "name": "Atmosfera Viva",
-    "description": "Visual Vanilla+ leve para celular (1.21+ / 1.26): água cristalina, folhagem vibrante, névoa atmosférica suave e céu limpo sem alterar as texturas 16x16 dos blocos.",
+    "description": "Visual Vanilla+ v1.1 leve para celular (1.21+ / 1.26): água cristalina com reflexos cintilantes, raios solares suaves e cores mais vibrantes sem Deferred Lighting.",
     "uuid": "b6bde501-9495-4ea8-8976-ddf724be2d44",
-    "version": [1, 0, 0],
+    "version": [1, 1, 0],
     "min_engine_version": [1, 21, 0]
   },
   "modules": [
     {
-      "description": "Recursos visuais Atmosfera Viva (Vanilla+ sem Deferred Lighting)",
+      "description": "Recursos visuais Atmosfera Viva v1.1 (Vanilla+ sem Deferred Lighting)",
       "type": "resources",
       "uuid": "7430f006-6252-4549-9339-3d222fdd88a8",
-      "version": [1, 0, 0]
+      "version": [1, 1, 0]
     }
   ]
 }

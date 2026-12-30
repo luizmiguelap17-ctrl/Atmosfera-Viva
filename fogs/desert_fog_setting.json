@@ -8,19 +8,19 @@
       "air": {
         "fog_start": 0.65,
         "fog_end": 1.0,
-        "fog_color": "#E8D8B8",
+        "fog_color": "#F2DCAC",
         "render_distance_type": "render"
       },
       "weather": {
         "fog_start": 0.30,
         "fog_end": 0.92,
-        "fog_color": "#D2C09E",
+        "fog_color": "#D9C398",
         "render_distance_type": "render"
       },
       "water": {
         "fog_start": 1.0,
-        "fog_end": 66.0,
-        "fog_color": "#1E8A94",
+        "fog_end": 72.0,
+        "fog_color": "#1498A6",
         "render_distance_type": "fixed",
         "transition_fog": {
           "init_fog": {

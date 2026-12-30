@@ -164,6 +164,8 @@ def validar_texturas(errors: list[str]) -> None:
         "pack_icon.png",
         "textures/environment/sun.png",
         "textures/environment/moon_phases.png",
+        "textures/blocks/water_still_grey.png",
+        "textures/blocks/water_flow_grey.png",
         "textures/colormap/grass.png",
         "textures/colormap/foliage.png",
         *[f"textures/environment/overworld_cubemap/cubemap_{i}.png" for i in range(6)],
