@@ -26,7 +26,7 @@ OUTPUT_MCPACK = ROOT / "Atmosfera_Viva.mcpack"
 
 EXCLUDED_DIRS = {"__pycache__", ".git", ".vscode"}
 EXCLUDED_SUFFIXES = {".py", ".pyc", ".mcpack", ".zip", ".md", ".txt"}
-EXCLUDED_FILES = {".DS_Store", "Thumbs.db"}
+EXCLUDED_FILES = {".DS_Store", "Thumbs.db", ".gitignore"}
 
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -164,6 +164,7 @@ def validar_texturas(errors: list[str]) -> None:
         "pack_icon.png",
         "textures/environment/sun.png",
         "textures/environment/moon_phases.png",
+        "textures/environment/clouds.png",
         "textures/blocks/water_still_grey.png",
         "textures/blocks/water_flow_grey.png",
         "textures/colormap/grass.png",

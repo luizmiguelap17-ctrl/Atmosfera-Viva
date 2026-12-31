@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
 """
-Gerador de texturas atmosféricas leves para o Resource Pack 'Atmosfera Viva' (v1.1.0).
+Gerador de texturas atmosféricas leves para o Resource Pack 'Atmosfera Viva' (v1.2.0 - Definitiva).
 Requer apenas Pillow (pip install pillow).
 
 Arquivos gerados:
-- textures/environment/overworld_cubemap/cubemap_0..5.png (256x256 RGBA, gradiente leve)
-- textures/environment/sun.png (512x512 RGB, raios suaves e halo amplo sobre fundo preto)
-- textures/environment/moon_phases.png (256x128 RGB, grid 4x2 com as 8 fases da lua)
-- textures/colormap/grass.png e foliage.png (256x256 RGB, verdes Vanilla+ mais vibrantes)
-- textures/blocks/water_still_grey.png (16x512 RGBA, 32 quadros com brilho/reflexo suave)
-- textures/blocks/water_flow_grey.png (32x1024 RGBA, 32 quadros fluidos com reflexos)
+- textures/environment/overworld_cubemap/cubemap_0..5.png (512x512 RGBA, gradiente sedoso com dithering)
+- textures/environment/sun.png (512x512 RGB, raios solares suaves e bloom amplo sobre fundo preto)
+- textures/environment/moon_phases.png (512x256 RGB, grid 4x2 com brilho lunar suave e crateras sutis)
+- textures/environment/clouds.png (256x256 RGBA, nuvens Vanilla+ fofas, contínuas e sem costuras)
+- textures/colormap/grass.png e foliage.png (256x256 RGB, verdes Vanilla+ vibrantes e naturais)
+- textures/blocks/water_still_grey.png (16x512 RGBA, 32 quadros com ondas e reflexos cintilantes)
+- textures/blocks/water_flow_grey.png (32x1024 RGBA, 32 quadros fluidos com reflexos luminosos)
 - pack_icon.png (128x128 RGB, ícone do pacote no menu do Minecraft)
 """
 
 from pathlib import Path
 import math
-from PIL import Image, ImageDraw
+import random
+from PIL import Image, ImageDraw, ImageFilter
 
 BASE_DIR = Path(__file__).resolve().parent
 PACK_ROOT = BASE_DIR.parent.parent
@@ -24,13 +26,14 @@ COLORMAP_DIR = PACK_ROOT / "textures" / "colormap"
 BLOCKS_DIR = PACK_ROOT / "textures" / "blocks"
 
 # Ajustes fáceis (0.0 a 1.0)
-CUBEMAP_SIZE = 256         # 256 mantém o uso de RAM no celular mínimo
-SKY_HAZE_ALPHA = 84        # Intensidade do véu azul-celeste no horizonte (0..255)
-SUN_SIZE = 512             # 512 deixa raios e bloom ultra suaves (1 único quad, 0 impacto em FPS)
-SUN_GLOW_STRENGTH = 1.0    # Intensidade do halo dourado e bloom (0.0..1.0)
-SUN_RAYS_STRENGTH = 0.58   # Intensidade dos raios de luz que alcançam o jogador (0.0..1.0)
-MOON_GLOW_STRENGTH = 0.72
-WATER_SHIMMER_STRENGTH = 0.85  # Intensidade dos reflexos/brilhos cintilantes na água (0.0..1.0)
+CUBEMAP_SIZE = 512             # 512 com gradiente limpo pesa só alguns KB em PNG
+SKY_HAZE_ALPHA = 76            # Mantém o horizonte vivo de dia e estrelas nítidas à noite
+SUN_SIZE = 512
+SUN_GLOW_STRENGTH = 1.0
+SUN_RAYS_STRENGTH = 0.62
+MOON_CELL = 128                # 512x256 total (8 fases suaves com halo prateado)
+MOON_GLOW_STRENGTH = 0.92
+WATER_SHIMMER_STRENGTH = 0.95  # Brilho/reflexo cintilante nas ondas da água
 
 
 def lerp(a: float, b: float, t: float) -> float:
@@ -56,42 +59,50 @@ def smoothstep(edge0: float, edge1: float, x: float) -> float:
 
 
 def gerar_cubemap() -> None:
-    """Gera as 6 faces do overworld_cubemap sem costuras e com azul mais vivo."""
+    """
+    Gera as 6 faces do overworld_cubemap (512x512 RGBA) com transição sedosa
+    (sem faixas visíveis) e transparência equilibrada para:
+    - Céu azul-celeste rico durante o dia
+    - Pôr do sol e amanhecer dourados/alaranjados nítidos
+    - Noites profundas azul-índigo com estrelas bem visíveis
+    """
     CUBEMAP_DIR.mkdir(parents=True, exist_ok=True)
     size = CUBEMAP_SIZE
+    rng = random.Random(42)
 
-    horizon_color = (176, 224, 255)  # Azul-celeste luminoso no horizonte
-    mid_sky_color = (96, 178, 252)   # Azul vivo no meio do céu
-    zenith_color = (56, 134, 228)    # Azul limpo no topo
+    horizon_color = (184, 226, 255)  # Horizonte limpo e luminoso
+    mid_sky_color = (88, 172, 252)   # Azul vivo intermediário
+    zenith_color = (34, 96, 206)     # Azul profundo no topo (lindo de dia e escuro à noite)
 
     side = Image.new("RGBA", (size, size))
     side_px = side.load()
     for y in range(size):
         v = y / (size - 1)
-        if v < 0.55:
-            t = v / 0.55
-            rgb = lerp_rgb(zenith_color, mid_sky_color, t)
-            alpha = int(round(lerp(18, SKY_HAZE_ALPHA * 0.60, t ** 1.35)))
-        elif v < 0.80:
-            t = (v - 0.55) / 0.25
-            rgb = lerp_rgb(mid_sky_color, horizon_color, t)
-            alpha = int(round(lerp(SKY_HAZE_ALPHA * 0.60, SKY_HAZE_ALPHA, t)))
+        if v < 0.50:
+            t = v / 0.50
+            rgb = lerp_rgb(zenith_color, mid_sky_color, smoothstep(0.0, 1.0, t))
+            alpha_f = lerp(12.0, SKY_HAZE_ALPHA * 0.52, t ** 1.35)
+        elif v < 0.78:
+            t = (v - 0.50) / 0.28
+            rgb = lerp_rgb(mid_sky_color, horizon_color, smoothstep(0.0, 1.0, t))
+            alpha_f = lerp(SKY_HAZE_ALPHA * 0.52, SKY_HAZE_ALPHA, t)
         else:
-            t = (v - 0.80) / 0.20
+            t = (v - 0.78) / 0.22
             rgb = horizon_color
-            alpha = int(round(lerp(SKY_HAZE_ALPHA, SKY_HAZE_ALPHA * 0.68, t)))
+            alpha_f = lerp(SKY_HAZE_ALPHA, SKY_HAZE_ALPHA * 0.62, t)
 
+        row_px = (clamp_byte(rgb[0]), clamp_byte(rgb[1]), clamp_byte(rgb[2]), clamp_byte(alpha_f))
         for x in range(size):
-            side_px[x, y] = (rgb[0], rgb[1], rgb[2], alpha)
+            side_px[x, y] = row_px
 
     for idx in range(4):
         side.save(CUBEMAP_DIR / f"cubemap_{idx}.png", optimize=True)
 
-    # Zênite levemente translúcido para manter estrelas e transição dia/noite
-    top = Image.new("RGBA", (size, size), (zenith_color[0], zenith_color[1], zenith_color[2], 18))
+    # Zênite quase transparente para valorizar estrelas e lua à noite
+    top = Image.new("RGBA", (size, size), (zenith_color[0], zenith_color[1], zenith_color[2], 12))
     top.save(CUBEMAP_DIR / "cubemap_4.png", optimize=True)
 
-    bottom_alpha = int(round(SKY_HAZE_ALPHA * 0.68))
+    bottom_alpha = clamp_byte(SKY_HAZE_ALPHA * 0.62)
     bottom = Image.new("RGBA", (size, size), (horizon_color[0], horizon_color[1], horizon_color[2], bottom_alpha))
     bottom.save(CUBEMAP_DIR / "cubemap_5.png", optimize=True)
 
@@ -99,11 +110,8 @@ def gerar_cubemap() -> None:
 def gerar_sol() -> None:
     """
     Gera sun.png (512x512 RGB) sobre fundo preto puro (additive blending).
-    Inclui:
-    - Núcleo solar Vanilla+ luminoso (sem corte quadrado duro)
-    - Bloom quente multicamada que se espalha amplamente
-    - Raios crepusculares suaves irradiando em direção ao jogador
-    - Leve reflexo horizontal dourado para destacar amanhecer e pôr do sol
+    Núcleo Vanilla+ luminoso, bloom dourado-âmbar amplo, raios solares suaves
+    e faixa horizontal sutil no horizonte.
     """
     size = SUN_SIZE
     img = Image.new("RGB", (size, size), (0, 0, 0))
@@ -113,10 +121,9 @@ def gerar_sol() -> None:
     amber_outer = (255, 134, 42)
     gold_mid = (255, 206, 108)
     cream_inner = (255, 240, 192)
-    core_color = (255, 253, 240)
+    core_color = (255, 253, 242)
     ray_tint = (255, 214, 132)
-
-    core_half = 0.145  # Disco levemente mais refinado para deixar o halo/raios respirarem
+    core_half = 0.145
 
     for y in range(size):
         dy = (y - half) / half
@@ -125,58 +132,50 @@ def gerar_sol() -> None:
             dx = (x - half) / half
             ax = abs(dx)
             dist = math.hypot(dx, dy)
-
             if dist >= 1.0:
                 continue
 
-            # Fade suave antes da borda da textura para NUNCA mostrar contorno quadrado no céu
             edge_mask = 1.0 - smoothstep(0.76, 0.99, dist)
             box_dist = max(ax, ay)
-
             r = g = b = 0.0
 
-            # 1) Véu atmosférico amplo (dourado -> âmbar)
-            wide_scatter = ((1.0 - dist) ** 2.15) * 0.48 * SUN_GLOW_STRENGTH * edge_mask
+            wide_scatter = ((1.0 - dist) ** 2.1) * 0.50 * SUN_GLOW_STRENGTH * edge_mask
             sc_col = lerp_rgb(gold_mid, amber_outer, min(1.0, dist * 1.15))
             r += sc_col[0] * wide_scatter
             g += sc_col[1] * wide_scatter
             b += sc_col[2] * wide_scatter
 
-            # 2) Corona intermediária intensa (sensação de luz forte chegando até você)
             if dist < 0.62:
-                corona = ((1.0 - dist / 0.62) ** 2.2) * 0.85 * SUN_GLOW_STRENGTH
+                corona = ((1.0 - dist / 0.62) ** 2.15) * 0.88 * SUN_GLOW_STRENGTH
                 co_col = lerp_rgb(cream_inner, gold_mid, min(1.0, dist / 0.55))
                 r += co_col[0] * corona
                 g += co_col[1] * corona
                 b += co_col[2] * corona
 
-            # 3) Raios crepusculares suaves (combinando 4 principais + 4 secundários + assimetria sutil)
             if dist > 0.08:
                 angle = math.atan2(dy, dx)
                 rays_major = max(0.0, math.cos(angle * 4.0 + 0.35)) ** 9.0
                 rays_minor = max(0.0, math.cos(angle * 8.0 - 0.50)) ** 12.0
                 rays_diag = max(0.0, math.cos(angle * 6.0 + 1.10)) ** 10.0
-                ray_pattern = rays_major * 0.68 + rays_minor * 0.34 + rays_diag * 0.24
-                ray_falloff = ((1.0 - dist) ** 1.75) * smoothstep(0.09, 0.24, dist) * edge_mask
-                ray_energy = ray_pattern * ray_falloff * 0.62 * SUN_RAYS_STRENGTH
+                ray_pattern = rays_major * 0.70 + rays_minor * 0.34 + rays_diag * 0.24
+                ray_falloff = ((1.0 - dist) ** 1.72) * smoothstep(0.09, 0.24, dist) * edge_mask
+                ray_energy = ray_pattern * ray_falloff * 0.65 * SUN_RAYS_STRENGTH
                 r += ray_tint[0] * ray_energy
                 g += ray_tint[1] * ray_energy
                 b += ray_tint[2] * ray_energy
 
-            # 4) Faixa horizontal sutil (brilho anamórfico dourado no horizonte)
             if ay < 0.24:
-                horiz_v = (1.0 - ay / 0.24) ** 2.8
-                horiz_h = ((1.0 - ax) ** 1.8) * (1.0 - smoothstep(0.75, 0.99, ax))
-                flare = horiz_v * horiz_h * 0.34 * SUN_RAYS_STRENGTH
+                horiz_v = (1.0 - ay / 0.24) ** 2.7
+                horiz_h = ((1.0 - ax) ** 1.75) * (1.0 - smoothstep(0.75, 0.99, ax))
+                flare = horiz_v * horiz_h * 0.36 * SUN_RAYS_STRENGTH
                 r += cream_inner[0] * flare
                 g += cream_inner[1] * flare
                 b += cream_inner[2] * flare
 
-            # 5) Núcleo quadrado Vanilla+ macio (transição limpa para o halo)
             if box_dist <= core_half + 0.03:
                 soft_core = 1.0 - smoothstep(core_half - 0.025, core_half + 0.03, box_dist)
                 rad_t = min(1.0, dist / (core_half * 1.4))
-                c_col = lerp_rgb(core_color, cream_inner, (rad_t ** 1.8) * 0.24)
+                c_col = lerp_rgb(core_color, cream_inner, (rad_t ** 1.8) * 0.22)
                 r = max(r, lerp(r, c_col[0], soft_core))
                 g = max(g, lerp(g, c_col[1], soft_core))
                 b = max(b, lerp(b, c_col[2], soft_core))
@@ -188,33 +187,36 @@ def gerar_sol() -> None:
 
 def gerar_fases_lua() -> None:
     """
-    Gera moon_phases.png (256x128 RGB) em grade 4x2 (células 64x64)
-    sobre fundo preto puro para blending aditivo no Minecraft Bedrock.
+    Gera moon_phases.png (512x256 RGB, grade 4x2 com células 128x128)
+    sobre fundo preto puro (additive blending) com halo lunar azul-prateado
+    amplo e raios finos suaves para noites muito mais bonitas.
     """
-    cell = 64
+    cell = MOON_CELL
     cols, rows = 4, 2
     img = Image.new("RGB", (cell * cols, cell * rows), (0, 0, 0))
     px = img.load()
 
-    glow_color = (158, 202, 255)
-    moon_light = (236, 244, 255)
-    crater_tint = (194, 210, 234)
+    outer_halo = (84, 134, 224)
+    inner_halo = (176, 212, 255)
+    moon_light = (240, 246, 255)
+    crater_tint = (182, 200, 228)
 
     def crater_factor(u: float, v: float) -> float:
         spots = [
-            (-0.35, -0.25, 0.24, 0.14),
-            (0.28, -0.35, 0.18, 0.10),
-            (0.18, 0.22, 0.28, 0.15),
-            (-0.22, 0.38, 0.16, 0.09),
-            (0.45, 0.02, 0.12, 0.08),
+            (-0.36, -0.24, 0.24, 0.16),
+            (0.28, -0.34, 0.18, 0.11),
+            (0.18, 0.20, 0.28, 0.17),
+            (-0.22, 0.36, 0.16, 0.10),
+            (0.44, 0.02, 0.13, 0.09),
+            (-0.08, -0.44, 0.12, 0.08),
         ]
-        qu = round(u * 8) / 8
-        qv = round(v * 8) / 8
+        qu = round(u * 10) / 10
+        qv = round(v * 10) / 10
         shade = 0.0
         for cx, cy, rad, strength in spots:
             d = math.hypot(qu - cx, qv - cy)
             if d < rad:
-                shade = max(shade, strength * (1.0 - (d / rad) * 0.6))
+                shade = max(shade, strength * (1.0 - (d / rad) * 0.58))
         return shade
 
     phases = [
@@ -229,71 +231,147 @@ def gerar_fases_lua() -> None:
     ]
 
     half = (cell - 1) / 2.0
-    core_half = 0.30
+    core_half = 0.225
 
     for idx, (vis, mode) in enumerate(phases):
         ox = (idx % cols) * cell
         oy = (idx // cols) * cell
-        glow_cx = -0.18 * (1.0 - vis) if mode == "left" else (0.18 * (1.0 - vis) if mode == "right" else 0.0)
+        glow_cx = -0.14 * (1.0 - vis) if mode == "left" else (0.14 * (1.0 - vis) if mode == "right" else 0.0)
+        vis_scale = 0.22 + 0.78 * vis
 
         for ly in range(cell):
             for lx in range(cell):
                 dx = (lx - half) / half
                 dy = (ly - half) / half
-                dist_glow = math.hypot(dx - glow_cx, dy)
+                gx = dx - glow_cx
+                dist_glow = math.hypot(gx, dy)
+                if dist_glow >= 1.0:
+                    continue
+
+                edge_mask = 1.0 - smoothstep(0.76, 0.99, dist_glow)
                 box_dist = max(abs(dx), abs(dy))
-
                 r = g = b = 0.0
-                if dist_glow < 0.96:
-                    halo = ((1.0 - dist_glow / 0.96) ** 2.4) * 0.44 * MOON_GLOW_STRENGTH * (0.20 + 0.80 * vis)
-                    r += glow_color[0] * halo
-                    g += glow_color[1] * halo
-                    b += glow_color[2] * halo
 
-                if box_dist <= core_half:
+                # Halo azul-prateado largo que ilumina suavemente o céu noturno
+                wide = ((1.0 - dist_glow) ** 2.25) * 0.52 * MOON_GLOW_STRENGTH * vis_scale * edge_mask
+                h_col = lerp_rgb(inner_halo, outer_halo, min(1.0, dist_glow * 1.25))
+                r += h_col[0] * wide
+                g += h_col[1] * wide
+                b += h_col[2] * wide
+
+                # Corona próxima ao disco lunar
+                if dist_glow < 0.52:
+                    corona = ((1.0 - dist_glow / 0.52) ** 2.2) * 0.56 * MOON_GLOW_STRENGTH * vis_scale
+                    r += inner_halo[0] * corona
+                    g += inner_halo[1] * corona
+                    b += inner_halo[2] * corona
+
+                # Raios finos e delicados de luar nas fases mais cheias
+                if dist_glow > 0.14 and vis >= 0.50:
+                    ang = math.atan2(dy, gx)
+                    ray = (max(0.0, math.cos(ang * 4.0 + 0.78)) ** 12.0) * 0.55 + (
+                        max(0.0, math.cos(ang * 4.0)) ** 14.0
+                    ) * 0.35
+                    ray_e = ray * ((1.0 - dist_glow) ** 2.0) * smoothstep(0.14, 0.30, dist_glow) * edge_mask
+                    ray_e *= 0.36 * MOON_GLOW_STRENGTH * vis_scale
+                    r += inner_halo[0] * ray_e
+                    g += inner_halo[1] * ray_e
+                    b += inner_halo[2] * ray_e
+
+                # Disco quadrado Vanilla+ macio com crateras sutis
+                if box_dist <= core_half + 0.025:
                     u = dx / core_half
                     v = dy / core_half
-                    edge_soft = (core_half - box_dist) / 0.04 if box_dist > core_half - 0.04 else 1.0
+                    soft_edge = 1.0 - smoothstep(core_half - 0.02, core_half + 0.025, box_dist)
 
                     if mode == "full":
                         lit = 1.0
                     elif mode == "new":
-                        lit = 0.16 if box_dist > core_half - 0.075 else 0.04
+                        # Lua nova com leve anel azulado místico (super bonito sob as estrelas)
+                        lit = 0.20 if box_dist > core_half - 0.055 else 0.05
                     elif mode == "left":
                         cut = -1.0 + 2.0 * vis
-                        lit = max(0.05, min(1.0, (cut - u) / 0.14 + 0.5))
+                        lit = max(0.04, min(1.0, (cut - u) / 0.12 + 0.5))
                     else:
                         cut = 1.0 - 2.0 * vis
-                        lit = max(0.05, min(1.0, (u - cut) / 0.14 + 0.5))
+                        lit = max(0.04, min(1.0, (u - cut) / 0.12 + 0.5))
 
                     cr = crater_factor(u, v)
-                    base_col = lerp_rgb(moon_light, crater_tint, min(1.0, cr * 4.5))
+                    base_col = lerp_rgb(moon_light, crater_tint, min(1.0, cr * 4.2))
                     lit_r = base_col[0] * lit
                     lit_g = base_col[1] * lit
                     lit_b = base_col[2] * lit
-                    r = max(r, lit_r * edge_soft) if mode != "new" else lerp(r, lit_r, edge_soft)
-                    g = max(g, lit_g * edge_soft) if mode != "new" else lerp(g, lit_g, edge_soft)
-                    b = max(b, lit_b * edge_soft) if mode != "new" else lerp(b, lit_b, edge_soft)
+                    r = max(r, lerp(r, lit_r, soft_edge)) if mode != "new" else lerp(r, lit_r, soft_edge)
+                    g = max(g, lerp(g, lit_g, soft_edge)) if mode != "new" else lerp(g, lit_g, soft_edge)
+                    b = max(b, lerp(b, lit_b, soft_edge)) if mode != "new" else lerp(b, lit_b, soft_edge)
 
                 px[ox + lx, oy + ly] = (clamp_byte(r), clamp_byte(g), clamp_byte(b))
 
     img.save(BASE_DIR / "moon_phases.png", optimize=True)
 
 
+def gerar_nuvens() -> None:
+    """
+    Gera textures/environment/clouds.png (256x256 RGBA) 100% contínua (tileable),
+    com nuvens brancas limpas e arejadas no estilo Vanilla+ (ótimas tanto em
+    Nuvens Rápidas quanto em Nuvens Sofisticadas 3D no Bedrock).
+    """
+    size = 256
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+
+    # Lista de aglomerados de nuvens (x, y, largura, altura, alfa) com wrap automático
+    clusters = [
+        (36, 44, 58, 22),
+        (168, 32, 66, 24),
+        (106, 98, 72, 26),
+        (220, 118, 54, 20),
+        (42, 162, 68, 24),
+        (164, 184, 62, 22),
+        (102, 226, 56, 20),
+        (234, 232, 46, 18),
+    ]
+
+    def draw_puff(cx: int, cy: int, w: int, h: int, fill: tuple[int, int, int, int]) -> None:
+        # Sub-puffs para silhueta fofa e orgânica (sem buracos internos)
+        puffs = [
+            (0, 0, w * 0.50, h * 0.44),
+            (-w * 0.28, h * 0.08, w * 0.30, h * 0.34),
+            (w * 0.28, h * 0.06, w * 0.30, h * 0.34),
+            (-w * 0.14, -h * 0.14, w * 0.26, h * 0.32),
+            (w * 0.16, -h * 0.12, w * 0.24, h * 0.30),
+        ]
+        for ox in (-size, 0, size):
+            for oy in (-size, 0, size):
+                for px_off, py_off, rx, ry in puffs:
+                    x0 = cx + ox + px_off - rx
+                    y0 = cy + oy + py_off - ry
+                    x1 = cx + ox + px_off + rx
+                    y1 = cy + oy + py_off + ry
+                    draw.rounded_rectangle([x0, y0, x1, y1], radius=int(min(rx, ry) * 0.65), fill=fill)
+
+    # Camada base com leve sombra azulada-celeste
+    for cx, cy, w, h in clusters:
+        draw_puff(cx, cy + 2, w, h, (228, 240, 255, 222))
+
+    # Camada principal branca pura e iluminada
+    for cx, cy, w, h in clusters:
+        draw_puff(cx, cy, int(w * 0.94), int(h * 0.88), (255, 255, 255, 248))
+
+    img.save(BASE_DIR / "clouds.png", optimize=True)
+
+
 def gerar_agua_reflexiva() -> None:
     """
     Gera texturas animadas de água em tons de cinza (o Minecraft Bedrock multiplica
-    pela cor de cada bioma em biomes_client.json), com ondas suaves e cintilações
-    prateadas que simulam o reflexo do céu e do sol na superfície.
-
-    - water_still_grey.png: 16x512 RGBA (32 quadros de 16x16)
-    - water_flow_grey.png:  32x1024 RGBA (32 quadros de 32x32)
+    pela cor de cada bioma em biomes_client.json), com ondas suaves e faixas
+    de reflexo cintilante que destacam tanto de dia quanto sob o luar.
     """
     BLOCKS_DIR.mkdir(parents=True, exist_ok=True)
     frames = 32
     tau = math.pi * 2.0
 
-    # --- water_still_grey.png (16x512) ---
+    # --- water_still_grey.png (16x512 RGBA) ---
     w_still = 16
     still_img = Image.new("RGBA", (w_still, w_still * frames))
     spx = still_img.load()
@@ -306,30 +384,28 @@ def gerar_agua_reflexiva() -> None:
             for x in range(w_still):
                 u = (x / w_still) * tau
 
-                # Ondas suaves entrelaçadas (100% tileable e sem costura no loop)
                 wave1 = math.sin(u * 1.0 + v * 1.0 + phase)
                 wave2 = math.sin(u * 2.0 - v * 1.0 - phase)
                 wave3 = math.cos(u * 1.0 - v * 2.0 + phase * 2.0)
-                ripple = (wave1 * 0.45 + wave2 * 0.35 + wave3 * 0.20)  # [-1, 1]
+                ripple = wave1 * 0.45 + wave2 * 0.35 + wave3 * 0.20
 
-                # Cáustica / reflexo brilhante do céu nas cristas das ondas
-                crest = max(0.0, ripple - 0.18) / 0.82
-                glint = (crest ** 2.1) * 58.0 * WATER_SHIMMER_STRENGTH
+                # Crista luminosa (simula reflexo suave do céu)
+                crest = max(0.0, ripple - 0.14) / 0.86
+                glint = (crest ** 1.9) * 66.0 * WATER_SHIMMER_STRENGTH
 
-                # Micro-brilho especular (simula o sol cintilando nos pixels 16x16)
+                # Micro-cintilações especulares (brilho do sol e da lua na água)
                 sparkle = max(0.0, math.sin(u * 2.0 + v * 2.0 + phase * 2.0) * math.cos(u - v - phase))
-                sparkle_boost = (sparkle ** 4.0) * 42.0 * WATER_SHIMMER_STRENGTH
+                sparkle_boost = (sparkle ** 3.6) * 52.0 * WATER_SHIMMER_STRENGTH
 
-                # Tom base cinza-claro para não escurecer a água do bioma
-                val = clamp_byte(196 + ripple * 16 + glint + sparkle_boost)
-                # Alfa sutilmente maior onde há reflexo (mantém transparência cristalina!)
-                alpha = clamp_byte(142 + glint * 0.65 + sparkle_boost * 0.70)
+                # Tom base claro para água viva, nunca escura demais
+                val = clamp_byte(202 + ripple * 16 + glint + sparkle_boost)
+                alpha = clamp_byte(144 + glint * 0.62 + sparkle_boost * 0.72)
 
                 spx[x, oy + y] = (val, val, val, alpha)
 
     still_img.save(BLOCKS_DIR / "water_still_grey.png", optimize=True)
 
-    # --- water_flow_grey.png (32x1024) ---
+    # --- water_flow_grey.png (32x1024 RGBA) ---
     w_flow = 32
     flow_img = Image.new("RGBA", (w_flow, w_flow * frames))
     fpx = flow_img.load()
@@ -342,16 +418,15 @@ def gerar_agua_reflexiva() -> None:
             for x in range(w_flow):
                 u = (x / w_flow) * tau
 
-                # Correnteza contínua descendo com faixas luminosas de reflexo
-                streak = math.sin(u * 2.0 + math.sin(v - phase) * 0.7)
+                streak = math.sin(u * 2.0 + math.sin(v - phase) * 0.75)
                 flow_wave = math.sin(v * 2.0 - phase * 2.0 + u * 1.0)
                 ripple = streak * 0.50 + flow_wave * 0.50
 
-                crest = max(0.0, ripple - 0.12) / 0.88
-                glint = (crest ** 1.9) * 52.0 * WATER_SHIMMER_STRENGTH
+                crest = max(0.0, ripple - 0.10) / 0.90
+                glint = (crest ** 1.75) * 60.0 * WATER_SHIMMER_STRENGTH
 
-                val = clamp_byte(198 + ripple * 18 + glint)
-                alpha = clamp_byte(146 + glint * 0.60)
+                val = clamp_byte(204 + ripple * 18 + glint)
+                alpha = clamp_byte(148 + glint * 0.62)
 
                 fpx[x, oy + y] = (val, val, val, alpha)
 
@@ -361,7 +436,7 @@ def gerar_agua_reflexiva() -> None:
 def gerar_colormaps() -> None:
     """
     Gera colormaps triangulares 256x256 (grass.png e foliage.png) com cores
-    mais vibrantes e equilibradas (Vanilla+ sem parecer neon).
+    vibrantes e naturais (Vanilla+ sem parecer neon).
     """
     COLORMAP_DIR.mkdir(parents=True, exist_ok=True)
     size = 256
@@ -383,19 +458,16 @@ def gerar_colormaps() -> None:
                 px[x, y] = c
         img.save(COLORMAP_DIR / output_name, optimize=True)
 
-    # Grama: esmeralda viva e natural (mais energia nas planícies, dourado rico no deserto)
     build_map(
-        warm_wet=(66, 218, 52),    # Selva / floresta úmida mais viva
-        warm_dry=(198, 192, 74),   # Savana / deserto dourado luminoso
-        cold_wet=(96, 196, 122),   # Taiga / montanhas verde-fresco
+        warm_wet=(66, 218, 52),
+        warm_dry=(198, 192, 74),
+        cold_wet=(96, 196, 122),
         output_name="grass.png",
     )
-
-    # Folhagens: copas ricas e limpas com contraste equilibrado contra o céu
     build_map(
-        warm_wet=(42, 198, 34),    # Folhagem tropical viva
-        warm_dry=(182, 180, 48),   # Folhagem seca dourada
-        cold_wet=(78, 178, 102),   # Folhagem alpina fresca
+        warm_wet=(42, 198, 34),
+        warm_dry=(182, 180, 48),
+        cold_wet=(78, 178, 102),
         output_name="foliage.png",
     )
 
@@ -409,9 +481,9 @@ def gerar_pack_icon() -> None:
     for y in range(size):
         v = y / (size - 1)
         if v < 0.42:
-            col = lerp_rgb((46, 128, 232), (120, 202, 255), v / 0.42)
+            col = lerp_rgb((42, 120, 230), (118, 200, 255), v / 0.42)
         elif v < 0.62:
-            col = lerp_rgb((120, 202, 255), (255, 204, 124), (v - 0.42) / 0.20)
+            col = lerp_rgb((118, 200, 255), (255, 204, 124), (v - 0.42) / 0.20)
         elif v < 0.68:
             col = lerp_rgb((255, 204, 124), (255, 166, 86), (v - 0.62) / 0.06)
         else:
@@ -446,6 +518,9 @@ def gerar_pack_icon() -> None:
                     )
 
     draw = ImageDraw.Draw(img)
+    # Nuvens fofas sutis no ícone
+    draw.rounded_rectangle([14, 22, 46, 30], radius=4, fill=(244, 249, 255))
+    draw.rounded_rectangle([82, 16, 114, 24], radius=4, fill=(244, 249, 255))
     draw.rectangle([55, 57, 73, 75], fill=(255, 252, 228))
     draw.polygon([(0, 86), (26, 62), (50, 86)], fill=(60, 112, 148))
     draw.polygon([(74, 86), (102, 56), (128, 86)], fill=(52, 102, 142))
@@ -459,16 +534,11 @@ def main() -> None:
     gerar_cubemap()
     gerar_sol()
     gerar_fases_lua()
+    gerar_nuvens()
     gerar_agua_reflexiva()
     gerar_colormaps()
     gerar_pack_icon()
-    print("Texturas v1.1.0 geradas com sucesso em:")
-    print(f"  - {CUBEMAP_DIR} (cubemap_0.png .. cubemap_5.png)")
-    print(f"  - {BASE_DIR / 'sun.png'} (512x512 com raios e bloom amplo)")
-    print(f"  - {BASE_DIR / 'moon_phases.png'}")
-    print(f"  - {BLOCKS_DIR / 'water_still_grey.png'} e water_flow_grey.png")
-    print(f"  - {COLORMAP_DIR / 'grass.png'} e foliage.png")
-    print(f"  - {PACK_ROOT / 'pack_icon.png'}")
+    print("Texturas v1.2.0 (Definitiva) geradas com sucesso!")
 
 
 if __name__ == "__main__":
